@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin users | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">ADMIN</div>
+      <nav class="cc-nav">
+        <a href="dashboard.html">Overview</a>
+        <a class="active" href="users.html">Users</a>
+        <a href="clubs.html">Clubs</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+    </aside>
+    <div class="cc-main">
+      <h1 style="margin-top:0">Users</h1>
+      <div id="list"></div>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    if ((localStorage.getItem('campusconnect_role') || '').toUpperCase() !== 'ADMIN') location.href = '../student/dashboard.html';
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    (async () => {
+      const page = await CC.fetchJson('/api/admin/users?page=0&size=50', { method: 'GET' });
+      const rows = page.content || [];
+      document.getElementById('list').innerHTML =
+        '<table class="event-detail-card" style="width:100%"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead><tbody>' +
+        rows
+          .map(
+            (u) =>
+              '<tr><td>' +
+              u.name +
+              '</td><td>' +
+              u.email +
+              '</td><td>' +
+              u.role +
+              '</td><td><button type="button" data-del="' +
+              u.id +
+              '">Delete</button></td></tr>'
+          )
+          .join('') +
+        '</tbody></table>';
+      document.querySelectorAll('[data-del]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          if (!confirm('Delete user?')) return;
+          await CC.fetchJson('/api/admin/users/' + b.getAttribute('data-del'), { method: 'DELETE' });
+          location.reload();
+        })
+      );
+    })();
+  </script>
+</body>
+</html>

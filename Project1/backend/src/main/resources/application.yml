@@ -1,0 +1,48 @@
+# CampusConnect Spring Boot — base configuration.
+# Use profile `local` for Maven on your machine, `docker` for docker-compose.
+
+spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+    show-sql: false
+
+server:
+  port: 8080
+
+jwt:
+  secret: Q2FtcHVzQ29ubmVjdFNlY3JldEtleTIwMjYtMTIzNDU2Nzg5MA==
+  expiration-ms: 86400000
+
+razorpay:
+  key: ${RAZORPAY_KEY:YOUR_RAZORPAY_KEY}
+  secret: ${RAZORPAY_SECRET:YOUR_RAZORPAY_SECRET}
+
+# When true, forgot-password API includes resetToken in JSON (local/dev only — never enable in production).
+campusconnect:
+  expose-reset-token-for-dev: ${EXPOSE_RESET_TOKEN:false}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:mysql://localhost:3306/campusconnect?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: root
+    password: rootpassword
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: jdbc:mysql://mysql:3306/campusconnect?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: root
+    password: rootpassword

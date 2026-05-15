@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notifications | CampusConnect</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/auth.js"></script>
+  <main class="page-shell">
+    <h1>Notifications</h1>
+    <p><button type="button" class="btn btn-secondary" id="all">Mark all read</button></p>
+    <div id="list" class="cards-grid"></div>
+  </main>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    async function load() {
+      const items = await CC.fetchJson('/api/notifications', { method: 'GET' });
+      document.getElementById('list').innerHTML = items.length
+        ? items
+            .map(
+              (n) =>
+                '<article class="event-card"><h2>' +
+                n.title +
+                (n.read ? '' : ' <span class="payment-tx-pending">NEW</span>') +
+                '</h2><p>' +
+                n.message +
+                '</p><button type="button" data-id="' +
+                n.id +
+                '">Mark read</button></article>'
+            )
+            .join('')
+        : '<p class="empty-state">No notifications.</p>';
+      document.querySelectorAll('[data-id]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          await CC.fetchJson('/api/notifications/' + b.getAttribute('data-id') + '/read', { method: 'POST' });
+          load();
+        })
+      );
+    }
+    load();
+    document.getElementById('all').addEventListener('click', async () => {
+      await CC.fetchJson('/api/notifications/read-all', { method: 'POST' });
+      load();
+    });
+  </script>
+</body>
+</html>

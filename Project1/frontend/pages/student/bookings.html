@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Bookings | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">STUDENT</div>
+      <nav class="cc-nav">
+        <a href="dashboard.html">Overview</a>
+        <a href="../events.html">Browse events</a>
+        <a class="active" href="bookings.html">My bookings</a>
+        <a href="../profile.html">Profile</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+    </aside>
+    <div class="cc-main">
+      <h1 style="margin-top:0">My bookings</h1>
+      <div id="list" class="cards-grid"></div>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    const r = (localStorage.getItem('campusconnect_role') || '').toUpperCase();
+    if (r === 'CLUB') window.location.href = '../club/dashboard.html';
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    async function load() {
+      const list = document.getElementById('list');
+      try {
+        const tickets = await CC.fetchJson('/api/tickets/my-tickets', { method: 'GET' });
+        if (!tickets.length) {
+          list.innerHTML = '<p class="empty-state">No tickets yet.</p>';
+          return;
+        }
+        list.innerHTML = tickets
+          .map(
+            (t) => `
+          <article class="event-card">
+            <h2>${t.eventName}</h2>
+            <p>Status: <strong>${t.ticketStatus}</strong></p>
+            <p class="payment-muted">UID ${t.ticketUid}</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+              <a class="btn btn-secondary" href="../ticket.html?id=${t.ticketId}">View QR</a>
+              <a class="btn btn-secondary" href="${CC.buildUrl('/api/tickets/' + t.ticketId + '/download')}">Download</a>
+              ${
+                t.ticketStatus === 'VALID'
+                  ? '<button type="button" class="btn btn-primary" data-cancel="' +
+                    t.ticketId +
+                    '">Cancel</button>'
+                  : ''
+              }
+            </div>
+          </article>`
+          )
+          .join('');
+        list.querySelectorAll('[data-cancel]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            if (!confirm('Cancel this booking?')) return;
+            try {
+              await CC.fetchJson('/api/student/tickets/' + btn.getAttribute('data-cancel') + '/cancel', {
+                method: 'PUT',
+              });
+              CC_UI.toast('Booking cancelled');
+              load();
+            } catch (e) {
+              CC_UI.toast(e.message, 'error');
+            }
+          });
+        });
+      } catch (e) {
+        list.innerHTML = '<p class="empty-state">' + e.message + '</p>';
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

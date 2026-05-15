@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Event form | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <main class="page-shell">
+    <section class="auth-panel" style="max-width:640px">
+      <h1 id="title">Create event</h1>
+      <form id="f" class="auth-form">
+        <label>Title</label>
+        <input name="title" required />
+        <label>Description</label>
+        <textarea name="description" rows="4"></textarea>
+        <label>Category</label>
+        <input name="category" />
+        <label>Venue</label>
+        <input name="venue" />
+        <label>Date</label>
+        <input type="date" name="eventDate" required />
+        <label>Time</label>
+        <input type="time" name="eventTime" />
+        <label>Ticket price (INR)</label>
+        <input type="number" step="0.01" name="ticketPrice" value="0" required />
+        <label>Max seats</label>
+        <input type="number" name="maxSeats" value="100" required />
+        <label>Poster (data URL, optional)</label>
+        <input name="poster" placeholder="data:image/png;base64,..." />
+        <button class="btn btn-primary" type="submit">Save</button>
+        <a class="btn btn-secondary" href="events-manage.html">Back</a>
+      </form>
+    </section>
+  </main>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    const params = new URLSearchParams(location.search);
+    const id = params.get('id');
+    if (id) document.getElementById('title').textContent = 'Edit event';
+    document.getElementById('f').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const body = {
+        title: fd.get('title'),
+        description: fd.get('description') || '',
+        category: fd.get('category') || '',
+        venue: fd.get('venue') || '',
+        eventDate: fd.get('eventDate') || null,
+        eventTime: fd.get('eventTime') || null,
+        ticketPrice: Number(fd.get('ticketPrice') || 0),
+        maxSeats: Number(fd.get('maxSeats') || 0),
+        poster: fd.get('poster') || '',
+      };
+      try {
+        if (id) {
+          await CC.fetchJson('/api/club/events/' + id, { method: 'PUT', body: JSON.stringify(body) });
+        } else {
+          await CC.fetchJson('/api/club/events', { method: 'POST', body: JSON.stringify(body) });
+        }
+        CC_UI.toast('Saved');
+        location.href = 'events-manage.html';
+      } catch (err) {
+        CC_UI.toast(err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

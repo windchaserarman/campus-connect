@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusConnect | Event Details</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/ui.js"></script>
+  <main class="page-shell">
+    <section class="detail-panel">
+      <div class="panel-header">
+        <h1 id="eventTitle">Event details</h1>
+        <p id="eventDescription">Loading event information...</p>
+      </div>
+      <div id="eventInfo" class="event-detail-card"></div>
+    </section>
+  </main>
+  <script>
+    /**
+     * Event detail view: loads public event JSON, then shows either
+     * - "Book free ticket" (POST /api/tickets/book) when price is 0, or
+     * - "Proceed to payment" → payment.html for Razorpay checkout when price &gt; 0.
+     * Paid events never call /book without a verified paymentId on the server; the payment page handles that flow.
+     */
+    const TOKEN_KEY = 'campusconnect_token';
+
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get('id');
+    const eventInfo = document.getElementById('eventInfo');
+    const eventTitle = document.getElementById('eventTitle');
+    const eventDescription = document.getElementById('eventDescription');
+
+    function authHeaders() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      return {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      };
+    }
+
+    async function bookFreeTicket(ev) {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        window.location.href = 'login.html?return=' + encodeURIComponent('event-details.html?id=' + eventId);
+        return;
+      }
+      eventInfo.querySelector('#bookFreeBtn').disabled = true;
+      try {
+        const res = await fetch(CC.buildUrl('/api/tickets/book'), {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ eventId: Number(eventId) }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || data.error || 'Booking failed');
+        alert('Ticket booked! Ticket id: ' + data.ticketId + '. You can download your e-ticket from your profile flow when wired.');
+      } catch (e) {
+        alert(e.message || 'Could not book ticket');
+      } finally {
+        const b = eventInfo.querySelector('#bookFreeBtn');
+        if (b) b.disabled = false;
+      }
+    }
+
+    async function loadEvent() {
+      if (!eventId) {
+        eventInfo.innerHTML = '<p class="empty-state">Missing event ID.</p>';
+        return;
+      }
+      try {
+        const response = await fetch(CC.buildUrl('/api/public/events/' + encodeURIComponent(eventId)));
+        if (!response.ok) throw new Error('Event not found');
+        const event = await response.json();
+        eventTitle.textContent = event.title;
+        eventDescription.textContent = event.description || 'No description available yet.';
+
+        const token = localStorage.getItem(TOKEN_KEY);
+        const priceNum = Number(event.ticketPrice);
+        const isPaid = !Number.isNaN(priceNum) && priceNum > 0;
+
+        const loginHref = 'login.html?return=' + encodeURIComponent('event-details.html?id=' + eventId);
+        const payHref = 'payment.html?id=' + encodeURIComponent(eventId);
+
+        let actions;
+        if (!token) {
+          actions = '<a class="btn btn-primary" href="' + loginHref + '">Login to book</a>';
+          if (isPaid) {
+            actions += '<p class="payment-muted" style="margin-top:12px">Paid event — after login use <strong>Proceed to payment</strong> for Razorpay test checkout.</p>';
+          }
+        } else if (isPaid) {
+          actions =
+            '<a class="btn btn-primary" href="' + payHref + '">Proceed to payment (Razorpay)</a>' +
+            '<p class="payment-muted" style="margin-top:12px">Ticket is issued only after successful payment and server verification.</p>';
+        } else {
+          actions =
+            '<button type="button" class="btn btn-primary" id="bookFreeBtn">Book free ticket</button>' +
+            '<p class="payment-muted" style="margin-top:12px">No payment required for this event.</p>';
+        }
+
+        eventInfo.innerHTML = `
+          <div class="event-detail-row"><strong>Venue:</strong> ${event.venue || 'TBD'}</div>
+          <div class="event-detail-row"><strong>Date:</strong> ${event.eventDate || 'TBD'}</div>
+          <div class="event-detail-row"><strong>Time:</strong> ${event.eventTime || 'TBD'}</div>
+          <div class="event-detail-row"><strong>Price:</strong> ₹${event.ticketPrice != null ? event.ticketPrice : '0'}</div>
+          <div class="event-detail-row"><strong>Category:</strong> ${event.category || 'General'}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px">${actions}</div>
+        `;
+
+        const freeBtn = document.getElementById('bookFreeBtn');
+        if (freeBtn) freeBtn.addEventListener('click', bookFreeTicket);
+      } catch (error) {
+        eventInfo.innerHTML = '<p class="empty-state">Unable to load event details. Refresh or try later.</p>';
+      }
+    }
+    loadEvent();
+  </script>
+</body>
+</html>

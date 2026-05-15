@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Events | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">CLUB</div>
+      <nav class="cc-nav">
+        <a href="dashboard.html">Overview</a>
+        <a class="active" href="events-manage.html">My events</a>
+        <a href="scanner.html">QR scanner</a>
+        <a href="../profile.html">Profile</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+    </aside>
+    <div class="cc-main">
+      <h1 style="margin-top:0">My events</h1>
+      <p><a class="btn btn-primary" href="event-form.html">Create event</a></p>
+      <div id="grid" class="cards-grid"></div>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    const r = (localStorage.getItem('campusconnect_role') || '').toUpperCase();
+    if (r === 'ADMIN') location.href = '../admin/dashboard.html';
+    else if (r !== 'CLUB') location.href = '../student/dashboard.html';
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    async function load() {
+      const grid = document.getElementById('grid');
+      try {
+        const events = await CC.fetchJson('/api/club/events', { method: 'GET' });
+        if (!events.length) {
+          grid.innerHTML = '<p class="empty-state">No events yet. Create one once your club is approved.</p>';
+          return;
+        }
+        grid.innerHTML = events
+          .map(
+            (ev) => `
+          <article class="event-card">
+            <h2>${ev.title}</h2>
+            <p>${ev.eventStatus} · ${ev.eventDate || ''}</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <a class="btn btn-secondary" href="attendees.html?id=${ev.id}">Attendees</a>
+              <a class="btn btn-secondary" href="event-form.html?id=${ev.id}">Edit</a>
+              <button type="button" class="btn btn-primary" data-del="${ev.id}">Mark cancelled</button>
+            </div>
+          </article>`
+          )
+          .join('');
+        grid.querySelectorAll('[data-del]').forEach((b) =>
+          b.addEventListener('click', async () => {
+            if (!confirm('Cancel this event for attendees?')) return;
+            try {
+              await CC.fetchJson('/api/club/events/' + b.getAttribute('data-del'), { method: 'DELETE' });
+              CC_UI.toast('Event cancelled');
+              load();
+            } catch (e) {
+              CC_UI.toast(e.message, 'error');
+            }
+          })
+        );
+      } catch (e) {
+        grid.innerHTML = '<p class="empty-state">' + e.message + '</p>';
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

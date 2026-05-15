@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusConnect | Events</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/ui.js"></script>
+  <main class="page-shell">
+    <section class="events-panel">
+      <header class="panel-header">
+        <h1>Explore Campus Events</h1>
+        <p>Search, filter by category, club, date, or free-only events.</p>
+      </header>
+      <form id="filters" class="event-detail-card" style="margin-bottom:18px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));align-items:end">
+        <div>
+          <label>Search</label>
+          <input type="text" name="search" placeholder="Title or description" style="width:100%">
+        </div>
+        <div>
+          <label>Category</label>
+          <input type="text" name="category" placeholder="e.g. Technology" style="width:100%">
+        </div>
+        <div>
+          <label>Club ID</label>
+          <input type="number" name="clubId" min="1" placeholder="optional" style="width:100%">
+        </div>
+        <div>
+          <label>From</label>
+          <input type="date" name="from" style="width:100%">
+        </div>
+        <div>
+          <label>To</label>
+          <input type="date" name="to" style="width:100%">
+        </div>
+        <div>
+          <label><input type="checkbox" name="freeOnly"> Free only</label>
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary" style="width:100%">Apply</button>
+        </div>
+      </form>
+      <div id="eventsGrid" class="cards-grid"></div>
+    </section>
+  </main>
+  <script>
+    CC_UI.loadSavedTheme();
+    const grid = document.getElementById('eventsGrid');
+    const form = document.getElementById('filters');
+
+    async function loadEvents() {
+      CC_UI.skeleton(grid);
+      const fd = new FormData(form);
+      const params = new URLSearchParams();
+      const search = fd.get('search');
+      const category = fd.get('category');
+      const clubId = fd.get('clubId');
+      const from = fd.get('from');
+      const to = fd.get('to');
+      const freeOnly = fd.get('freeOnly') ? 'true' : '';
+      if (search) params.set('search', search);
+      if (category) params.set('category', category);
+      if (clubId) params.set('clubId', clubId);
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      if (freeOnly) params.set('freeOnly', 'true');
+      const qs = params.toString();
+      const url = '/api/public/events' + (qs ? '?' + qs : '');
+      try {
+        const events = await CC.fetchJson(url, { method: 'GET' });
+        if (!Array.isArray(events) || events.length === 0) {
+          grid.innerHTML = '<p class="empty-state">No events match your filters.</p>';
+          return;
+        }
+        grid.innerHTML = events.map((event) => {
+          const priceLabel = event.free ? 'Free' : '₹' + event.ticketPrice;
+          const club = event.clubName || 'Club';
+          return `
+          <article class="event-card">
+            <div>
+              <h2>${event.title}</h2>
+              <p>${event.description ? event.description.substring(0, 120) + '…' : 'No description yet.'}</p>
+            </div>
+            <div class="event-meta">
+              <span>${club}</span>
+              <span>${event.venue || 'TBD'}</span>
+              <span>${event.eventDate || 'TBD'}</span>
+              <span>${priceLabel}</span>
+            </div>
+            <a class="btn btn-secondary" href="event-details.html?id=${event.id}">View details</a>
+          </article>`;
+        }).join('');
+      } catch (e) {
+        grid.innerHTML = '<p class="empty-state">' + (e.message || 'Unable to load events.') + '</p>';
+        CC_UI.toast(e.message || 'Load failed', 'error');
+      }
+    }
+
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      loadEvents();
+    });
+    loadEvents();
+  </script>
+</body>
+</html>

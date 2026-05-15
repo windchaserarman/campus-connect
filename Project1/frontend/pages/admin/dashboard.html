@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">ADMIN</div>
+      <nav class="cc-nav">
+        <a class="active" href="dashboard.html">Overview</a>
+        <a href="users.html">Users</a>
+        <a href="clubs.html">Clubs</a>
+        <a href="../profile.html">Profile</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+    </aside>
+    <div class="cc-main">
+      <h1 style="margin-top:0">Platform control</h1>
+      <div class="cc-widgets" id="w"></div>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    if ((localStorage.getItem('campusconnect_role') || '').toUpperCase() !== 'ADMIN') {
+      location.href = '../student/dashboard.html';
+    }
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    (async () => {
+      const s = await CC.fetchJson('/api/admin/dashboard/summary', { method: 'GET' });
+      document.getElementById('w').innerHTML =
+        '<div class="cc-widget"><h3>Users</h3><div class="stat">' +
+        s.userCount +
+        '</div></div>' +
+        '<div class="cc-widget"><h3>Clubs</h3><div class="stat">' +
+        s.clubCount +
+        '</div></div>' +
+        '<div class="cc-widget"><h3>Events</h3><div class="stat">' +
+        s.eventCount +
+        '</div></div>' +
+        '<div class="cc-widget"><h3>Tickets</h3><div class="stat">' +
+        s.ticketCount +
+        '</div></div>' +
+        '<div class="cc-widget"><h3>Paid revenue INR</h3><div class="stat">' +
+        (s.totalPaidRevenueInr != null ? Number(s.totalPaidRevenueInr).toFixed(2) : '0') +
+        '</div></div>' +
+        '<div class="cc-widget"><h3>Successful scans</h3><div class="stat">' +
+        s.scanSuccessCount +
+        '</div></div>';
+    })();
+  </script>
+</body>
+</html>

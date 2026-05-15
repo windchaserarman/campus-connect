@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusConnect | Register</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+    <script src="../js/api.js"></script>
+    <script src="../js/ui.js"></script>
+    <script src="../js/auth.js"></script>
+    <main class="page-shell">
+        <section class="auth-panel">
+            <div class="panel-header">
+                <h1>Create your campus profile</h1>
+                <p>Register as a student or club organizer to start managing events.</p>
+            </div>
+            <form class="auth-form" id="registerForm">
+                <label>Name</label>
+                <input type="text" name="name" placeholder="Your name" required>
+
+                <label>Email</label>
+                <input type="email" name="email" placeholder="you@campusconnect.com" required>
+
+                <label>Password</label>
+                <input type="password" name="password" placeholder="Create a password" required>
+
+                <label>Role</label>
+                <select name="role" id="roleSel">
+                    <option value="STUDENT">Student</option>
+                    <option value="CLUB">Club Organizer</option>
+                </select>
+
+                <div id="clubFields" style="display:none">
+                    <label>Club name</label>
+                    <input type="text" name="clubName" placeholder="Official club name">
+
+                    <label>Club description</label>
+                    <textarea name="clubDescription" rows="3" placeholder="What does your club do?"></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Register</button>
+                <p class="form-note">Already registered? <a href="login.html">Login here</a></p>
+            </form>
+        </section>
+    </main>
+    <script>
+        const form = document.getElementById('registerForm');
+        const roleSel = document.getElementById('roleSel');
+        const clubFields = document.getElementById('clubFields');
+        function syncClub() {
+            clubFields.style.display = roleSel.value === 'CLUB' ? 'block' : 'none';
+        }
+        roleSel.addEventListener('change', syncClub);
+        syncClub();
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const data = {
+                name: form.name.value,
+                email: form.email.value,
+                password: form.password.value,
+                role: form.role.value,
+            };
+            if (form.role.value === 'CLUB') {
+                data.clubName = form.clubName.value;
+                data.clubDescription = form.clubDescription.value;
+            }
+            try {
+                const result = await CC.fetchJson('/api/auth/register', {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                });
+                localStorage.setItem(CC.tokenKey, result.token);
+                localStorage.setItem(CC.roleKey, result.role);
+                CC_AUTH.afterLoginRedirect();
+            } catch (error) {
+                const name = error && error.name;
+                const message = (error && error.message) || '';
+                const blocked =
+                    name === 'TypeError' ||
+                    /Failed to fetch|NetworkError|Load failed|CORS/i.test(message);
+                alert(
+                    blocked
+                        ? 'Cannot reach the API. With Docker use port 3000 so nginx proxies /api to the backend.'
+                        : message || 'Registration failed.'
+                );
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Club Dashboard | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">CLUB</div>
+      <nav class="cc-nav">
+        <a class="active" href="dashboard.html">Overview</a>
+        <a href="events-manage.html">My events</a>
+        <a href="scanner.html">QR scanner</a>
+        <a href="analytics.html">Analytics</a>
+        <a href="../profile.html">Profile</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+    </aside>
+    <div class="cc-main">
+      <div class="cc-topbar">
+        <h1 style="margin:0;font-size:1.4rem">Club dashboard</h1>
+        <a class="btn btn-primary" href="events-manage.html">Manage events</a>
+      </div>
+      <div id="clubMeta" class="event-detail-card" style="margin-bottom:16px"></div>
+      <div class="cc-widgets" id="widgets"></div>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    const r0 = (localStorage.getItem('campusconnect_role') || '').toUpperCase();
+    if (r0 === 'STUDENT') window.location.href = '../student/dashboard.html';
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    (async () => {
+      const meta = document.getElementById('clubMeta');
+      const widgets = document.getElementById('widgets');
+      try {
+        const me = await CC.fetchJson('/api/club/me', { method: 'GET' });
+        meta.innerHTML =
+          '<p><strong>' +
+          me.clubName +
+          '</strong> · Status: <strong>' +
+          me.approvalStatus +
+          '</strong></p><p class="payment-muted">' +
+          (me.description || '') +
+          '</p>';
+      } catch {
+        meta.innerHTML = '<p class="empty-state">No club record found for this account.</p>';
+      }
+      try {
+        const s = await CC.fetchJson('/api/club/dashboard/summary', { method: 'GET' });
+        widgets.innerHTML =
+          '<div class="cc-widget"><h3>Events</h3><div class="stat">' +
+          s.eventCount +
+          '</div></div>' +
+          '<div class="cc-widget"><h3>Tickets sold</h3><div class="stat">' +
+          s.ticketSold +
+          '</div></div>' +
+          '<div class="cc-widget"><h3>Revenue (INR)</h3><div class="stat">' +
+          (s.revenueInr != null ? Number(s.revenueInr).toFixed(2) : '0.00') +
+          '</div></div>' +
+          '<div class="cc-widget"><h3>Upcoming</h3><div class="stat">' +
+          s.upcomingEvents +
+          '</div></div>';
+      } catch (e) {
+        widgets.innerHTML = '<p class="empty-state">' + e.message + '</p>';
+      }
+    })();
+  </script>
+</body>
+</html>

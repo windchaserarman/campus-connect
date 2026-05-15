@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Dashboard | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">STUDENT</div>
+      <nav class="cc-nav">
+        <a class="active" href="dashboard.html">Overview</a>
+        <a href="../events.html">Browse events</a>
+        <a href="bookings.html">My bookings</a>
+        <a href="../profile.html">Profile</a>
+        <a href="../notifications.html">Notifications</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+      <button type="button" class="btn btn-secondary" id="themeBtn">Toggle theme</button>
+    </aside>
+    <div class="cc-main">
+      <div class="cc-topbar">
+        <h1 style="margin:0;font-size:1.4rem">Student dashboard</h1>
+        <a class="btn btn-primary" href="../events.html">Find events</a>
+      </div>
+      <div class="cc-widgets" id="widgets"></div>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    const r = (localStorage.getItem('campusconnect_role') || '').toUpperCase();
+    if (r === 'CLUB') window.location.href = '../club/dashboard.html';
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'LIGHT' : 'DARK';
+      CC_UI.setTheme(cur === 'LIGHT' ? 'DARK' : 'LIGHT');
+    });
+    (async () => {
+      const el = document.getElementById('widgets');
+      try {
+        const s = await CC.fetchJson('/api/student/dashboard/summary', { method: 'GET' });
+        el.innerHTML =
+          '<div class="cc-widget"><h3>Active tickets</h3><div class="stat">' +
+          s.activeTickets +
+          '</div></div>' +
+          '<div class="cc-widget"><h3>Upcoming</h3><div class="stat">' +
+          s.upcomingBookings +
+          '</div></div>' +
+          '<div class="cc-widget"><h3>Unread alerts</h3><div class="stat">' +
+          s.unreadNotifications +
+          '</div></div>';
+      } catch (e) {
+        el.innerHTML = '<p class="empty-state">' + e.message + '</p>';
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Club analytics | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">CLUB</div>
+      <nav class="cc-nav">
+        <a href="dashboard.html">Overview</a>
+        <a href="events-manage.html">My events</a>
+        <a class="active" href="analytics.html">Analytics</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+    </aside>
+    <div class="cc-main">
+      <h1 style="margin-top:0">Revenue & activity</h1>
+      <div class="cc-widgets" id="w"></div>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    (async () => {
+      const s = await CC.fetchJson('/api/club/dashboard/summary', { method: 'GET' });
+      document.getElementById('w').innerHTML =
+        '<div class="cc-widget"><h3>Tickets sold</h3><div class="stat">' +
+        s.ticketSold +
+        '</div></div><div class="cc-widget"><h3>Revenue INR</h3><div class="stat">' +
+        (s.revenueInr != null ? Number(s.revenueInr).toFixed(2) : '0') +
+        '</div></div>';
+    })();
+  </script>
+</body>
+</html>

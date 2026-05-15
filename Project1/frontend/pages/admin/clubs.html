@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin clubs | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">ADMIN</div>
+      <nav class="cc-nav">
+        <a href="dashboard.html">Overview</a>
+        <a href="users.html">Users</a>
+        <a class="active" href="clubs.html">Clubs</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+    </aside>
+    <div class="cc-main">
+      <h1 style="margin-top:0">Pending clubs</h1>
+      <div id="pend"></div>
+      <h2>All clubs</h2>
+      <div id="all"></div>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    if ((localStorage.getItem('campusconnect_role') || '').toUpperCase() !== 'ADMIN') location.href = '../student/dashboard.html';
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    function card(c, actions) {
+      return (
+        '<article class="event-card"><h2>' +
+        c.clubName +
+        '</h2><p>Status: ' +
+        c.approvalStatus +
+        '</p><div style="display:flex;gap:8px">' +
+        actions +
+        '</div></article>'
+      );
+    }
+    (async () => {
+      const pending = await CC.fetchJson('/api/admin/clubs/pending', { method: 'GET' });
+      document.getElementById('pend').innerHTML = pending.length
+        ? pending
+            .map((c) =>
+              card(
+                c,
+                '<button type="button" data-approve="' +
+                  c.id +
+                  '">Approve</button><button type="button" data-reject="' +
+                  c.id +
+                  '">Reject</button>'
+              )
+            )
+            .join('')
+        : '<p class="empty-state">No pending clubs.</p>';
+      document.querySelectorAll('[data-approve]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          await CC.fetchJson('/api/admin/clubs/' + b.getAttribute('data-approve') + '/approve', { method: 'POST' });
+          location.reload();
+        })
+      );
+      document.querySelectorAll('[data-reject]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          await CC.fetchJson('/api/admin/clubs/' + b.getAttribute('data-reject') + '/reject', { method: 'POST' });
+          location.reload();
+        })
+      );
+
+      const all = await CC.fetchJson('/api/admin/clubs', { method: 'GET' });
+      document.getElementById('all').innerHTML =
+        '<div class="cards-grid">' + all.map((c) => card(c, '')).join('') + '</div>';
+    })();
+  </script>
+</body>
+</html>

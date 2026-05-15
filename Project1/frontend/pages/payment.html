@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CampusConnect | Pay for ticket (Razorpay Test)</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/ui.js"></script>
+  <main class="page-shell">
+    <section class="payment-panel detail-panel">
+      <!-- Razorpay TEST MODE: uses rzp_test_* keys from the backend; no real money is charged. -->
+      <div class="payment-test-banner" id="testModeBanner" role="status">
+        <strong>Test mode</strong> — Use Razorpay test cards or UPI from the
+        <a href="https://razorpay.com/docs/payments/payments/test-card-upi-details/" target="_blank" rel="noopener">official test payment guide</a>.
+        Real cards are rejected while the dashboard is in test mode.
+      </div>
+
+      <div class="panel-header">
+        <h1 id="pageTitle">Checkout</h1>
+        <p id="pageSubtitle">Secure payment powered by Razorpay. Your ticket is created only after the server verifies payment.</p>
+      </div>
+
+      <!-- Step 1: summary + primary CTA -->
+      <div id="stepReady" class="event-detail-card payment-card">
+        <p class="payment-muted" id="eventSummaryLine">Loading event…</p>
+        <div class="payment-amount" id="amountLine"></div>
+        <p class="payment-muted" id="userHint"></p>
+        <button type="button" class="btn btn-primary payment-cta" id="payBtn" disabled>Open Razorpay checkout</button>
+        <p class="payment-help" id="payHelp"></p>
+        <a class="btn btn-secondary" href="event-details.html" id="backLink">Back to event</a>
+      </div>
+
+      <!-- Shown while create-order or complete-booking runs -->
+      <div id="stepBusy" class="event-detail-card payment-card hidden" aria-live="polite">
+        <p class="payment-muted" id="busyText">Working…</p>
+      </div>
+
+      <!-- Payment succeeded: ticket issued server-side after verification -->
+      <div id="stepSuccess" class="event-detail-card payment-card payment-success hidden" role="status">
+        <h2 class="payment-status-title">Payment successful</h2>
+        <p id="successDetail" class="payment-muted"></p>
+        <p class="payment-muted"><a href="#" id="downloadTicket" class="payment-inline-link">Download e-ticket</a></p>
+        <a class="btn btn-secondary" href="event-details.html?id=" id="successBack">Back to event</a>
+      </div>
+
+      <!-- User closed modal, network error, or server rejected verification -->
+      <div id="stepFailure" class="event-detail-card payment-card payment-failure hidden" role="alert">
+        <h2 class="payment-status-title">Payment not completed</h2>
+        <p id="failureDetail" class="payment-muted"></p>
+        <button type="button" class="btn btn-primary payment-cta" id="retryBtn">Try again</button>
+        <a class="btn btn-secondary" href="event-details.html" id="failureBack">Back to event</a>
+      </div>
+
+      <!-- Optional: last few transactions for this account (same session) -->
+      <div class="event-detail-card payment-card">
+        <h3 class="payment-section-title">Your recent payments</h3>
+        <p class="payment-muted">Loaded after you sign in. Shows stored Razorpay order / payment ids.</p>
+        <div id="txList" class="payment-tx-list payment-muted">Sign in and open this page to see history.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * CampusConnect payment page — Razorpay Checkout (test keys).
+     *
+     * Flow:
+     * 1) Load public event details (price in rupees from API).
+     * 2) Require JWT in localStorage (same key as login.html).
+     * 3) POST /api/payments/create-order with { eventId, amountPaise } — server recomputes price; client cannot underpay.
+     * 4) Load checkout.js and open Razorpay modal with order_id from step 3.
+     * 5) On success handler: POST /api/payments/complete-booking with Razorpay response fields — backend verifies HMAC
+     *    then creates the ticket. Ticket is never generated before verification.
+     * 6) On dismiss / errors: show failure panel; failed verification is also stored in DB (see /my-transactions).
+     */
+    const TOKEN_KEY = 'campusconnect_token';
+
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get('id');
+
+    const els = {
+      testModeBanner: document.getElementById('testModeBanner'),
+      pageTitle: document.getElementById('pageTitle'),
+      pageSubtitle: document.getElementById('pageSubtitle'),
+      stepReady: document.getElementById('stepReady'),
+      stepBusy: document.getElementById('stepBusy'),
+      stepSuccess: document.getElementById('stepSuccess'),
+      stepFailure: document.getElementById('stepFailure'),
+      eventSummaryLine: document.getElementById('eventSummaryLine'),
+      amountLine: document.getElementById('amountLine'),
+      userHint: document.getElementById('userHint'),
+      payBtn: document.getElementById('payBtn'),
+      payHelp: document.getElementById('payHelp'),
+      busyText: document.getElementById('busyText'),
+      successDetail: document.getElementById('successDetail'),
+      downloadTicket: document.getElementById('downloadTicket'),
+      successBack: document.getElementById('successBack'),
+      failureDetail: document.getElementById('failureDetail'),
+      retryBtn: document.getElementById('retryBtn'),
+      txList: document.getElementById('txList'),
+    };
+
+    let currentEvent = null;
+    let amountPaise = 0;
+    /** Set true as soon as Razorpay reports a successful payment (avoids ondismiss showing a false "cancelled" message). */
+    let checkoutPaymentReceived = false;
+
+    function authHeaders() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      return {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      };
+    }
+
+    function showStep(name) {
+      ['stepReady', 'stepBusy', 'stepSuccess', 'stepFailure'].forEach((id) => {
+        document.getElementById(id).classList.toggle('hidden', id !== name);
+      });
+    }
+
+    /** Convert rupees from API (number or string) to integer paise for Razorpay. */
+    function toPaise(ticketPrice) {
+      const n = Number(ticketPrice);
+      if (Number.isNaN(n) || n <= 0) return 0;
+      return Math.round(n * 100);
+    }
+
+    /** Dynamically load Razorpay checkout.js once per session. */
+    function loadRazorpayScript() {
+      return new Promise((resolve, reject) => {
+        if (window.Razorpay) return resolve();
+        const s = document.createElement('script');
+        s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('Could not load Razorpay checkout.js'));
+        document.body.appendChild(s);
+      });
+    }
+
+    async function loadTransactions() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+      try {
+        const res = await fetch(CC.buildUrl('/api/payments/my-transactions'), { headers: authHeaders() });
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || rows.length === 0) {
+          els.txList.textContent = 'No payment records yet.';
+          return;
+        }
+        els.txList.innerHTML = rows.slice(0, 8).map((r) => `
+          <div class="payment-tx-row">
+            <span class="payment-tx-status payment-tx-${(r.paymentStatus || '').toLowerCase()}">${r.paymentStatus}</span>
+            <span>₹${r.amount} — ${r.eventTitle || 'Event'}</span>
+            <span class="payment-tx-meta">${r.razorpayOrderId || '—'} / ${r.razorpayPaymentId || '—'}</span>
+          </div>
+        `).join('');
+      } catch (_) {
+        els.txList.textContent = 'Could not load transactions.';
+      }
+    }
+
+    async function createOrderAndOpenCheckout() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        window.location.href = 'login.html?return=' + encodeURIComponent('payment.html?id=' + eventId);
+        return;
+      }
+      showStep('stepBusy');
+      els.busyText.textContent = 'Creating Razorpay order…';
+      try {
+        const res = await fetch(CC.buildUrl('/api/payments/create-order'), {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ eventId: Number(eventId), amount: amountPaise }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.message || data.error || 'Could not start payment');
+        }
+        await loadRazorpayScript();
+        if (String(data.razorpayKeyId || '').startsWith('rzp_test_')) {
+          document.getElementById('testModeBanner').classList.add('payment-test-active');
+        }
+        openRazorpayModal(data);
+      } catch (e) {
+        showFailure(e.message || 'Order creation failed. Check API keys and backend logs.');
+      }
+    }
+
+    /**
+     * Opens the official Razorpay popup. On success the handler receives payment identifiers;
+     * we immediately call complete-booking so verification + ticket happen server-side.
+     */
+    function openRazorpayModal(order) {
+      showStep('stepReady');
+      checkoutPaymentReceived = false;
+      const options = {
+        key: order.razorpayKeyId,
+        amount: order.amount,
+        currency: order.currency || 'INR',
+        name: 'CampusConnect',
+        description: order.description || order.eventName || 'Event ticket',
+        order_id: order.orderId,
+        prefill: {
+          email: order.userEmail || '',
+          contact: order.userPhone || '',
+        },
+        theme: { color: '#8b5cf6' },
+        handler: async function (response) {
+          checkoutPaymentReceived = true;
+          // response = { razorpay_payment_id, razorpay_order_id, razorpay_signature }
+          showStep('stepBusy');
+          els.busyText.textContent = 'Verifying payment and issuing ticket…';
+          try {
+            const res = await fetch(CC.buildUrl('/api/payments/complete-booking'), {
+              method: 'POST',
+              headers: authHeaders(),
+              body: JSON.stringify({
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              }),
+            });
+            const ticket = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(ticket.message || ticket.error || 'Verification or booking failed');
+            }
+            showSuccess(ticket, response);
+          } catch (err) {
+            showFailure(err.message || 'Server could not verify payment or create ticket.');
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            setTimeout(function () {
+              if (!checkoutPaymentReceived) {
+                showFailure('Checkout was closed before completing payment. No charge is applied until you finish.');
+              }
+            }, 0);
+          },
+        },
+      };
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', function (resp) {
+        const desc = (resp.error && resp.error.description) || 'Payment failed';
+        showFailure(desc);
+      });
+      rzp.open();
+    }
+
+    function showSuccess(ticket, rz) {
+      showStep('stepSuccess');
+      els.successDetail.textContent =
+        'Ticket #' + ticket.ticketId + ' for ' + (ticket.eventName || '') +
+        '. Razorpay payment id: ' + (rz.razorpay_payment_id || '') + '.';
+      const href = CC.buildUrl(ticket.downloadLink || '/api/tickets/' + ticket.ticketId + '/download');
+      els.downloadTicket.href = href;
+      els.downloadTicket.setAttribute('download', '');
+      els.successBack.href = 'event-details.html?id=' + encodeURIComponent(eventId);
+      loadTransactions();
+    }
+
+    function showFailure(msg) {
+      showStep('stepFailure');
+      els.failureDetail.textContent = msg;
+    }
+
+    async function init() {
+      if (!eventId) {
+        els.eventSummaryLine.textContent = 'Missing event id. Open this page from an event’s “Pay” button.';
+        return;
+      }
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        els.userHint.innerHTML = 'Please <a href="login.html?return=' + encodeURIComponent('payment.html?id=' + eventId) + '">log in</a> to pay.';
+        els.payHelp.textContent = 'You will return here after login.';
+        return;
+      }
+      try {
+        const res = await fetch(CC.buildUrl('/api/public/events/' + encodeURIComponent(eventId)));
+        if (!res.ok) throw new Error('Event not found');
+        currentEvent = await res.json();
+      } catch (e) {
+        els.eventSummaryLine.textContent = 'Could not load event.';
+        return;
+      }
+
+      amountPaise = toPaise(currentEvent.ticketPrice);
+      if (amountPaise <= 0) {
+        els.eventSummaryLine.textContent = 'This event is free — book from the event page without payment.';
+        els.payBtn.disabled = true;
+        els.payHelp.textContent = 'No Razorpay checkout required.';
+        return;
+      }
+
+      els.pageTitle.textContent = 'Pay · ' + (currentEvent.title || 'Event');
+      els.eventSummaryLine.textContent = (currentEvent.title || 'Event') + ' — ' + (currentEvent.venue || 'Venue TBD');
+      els.amountLine.textContent = 'Amount due: ₹' + Number(currentEvent.ticketPrice).toFixed(2) + ' (' + amountPaise + ' paise)';
+      els.userHint.textContent = 'Signed in. Your ticket will be issued only after successful payment and server verification.';
+      els.payBtn.disabled = false;
+      els.payHelp.textContent = 'Use any Razorpay test card (e.g. 4111 1111 1111 1111) with a future expiry and random CVV in test mode.';
+
+      els.payBtn.onclick = () => createOrderAndOpenCheckout();
+      els.retryBtn.onclick = () => {
+        showStep('stepReady');
+        createOrderAndOpenCheckout();
+      };
+
+      await loadTransactions();
+    }
+
+    init();
+  </script>
+</body>
+</html>

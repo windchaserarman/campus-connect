@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ticket | CampusConnect</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/auth.js"></script>
+  <main class="page-shell">
+    <div id="box" class="event-detail-card"></div>
+  </main>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    const id = new URLSearchParams(location.search).get('id');
+    (async () => {
+      if (!id) {
+        document.getElementById('box').textContent = 'Missing ticket id';
+        return;
+      }
+      const t = await CC.fetchJson('/api/tickets/' + id, { method: 'GET' });
+      document.getElementById('box').innerHTML =
+        '<h1>' +
+        t.eventName +
+        '</h1><p>Status: ' +
+        t.ticketStatus +
+        '</p><p class="payment-muted">' +
+        t.ticketUid +
+        '</p><img alt="qr" style="max-width:280px;width:100%" src="data:image/png;base64,' +
+        (t.qrCode || '') +
+        '" /><p><a class="btn btn-primary" href="' +
+        CC.buildUrl('/api/tickets/' + id + '/download') +
+        '">Download e-ticket</a></p>';
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile | CampusConnect</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/auth.js"></script>
+  <main class="page-shell">
+    <section class="auth-panel" style="max-width:640px">
+      <h1>Your profile</h1>
+      <div id="info" class="event-detail-card"></div>
+      <form id="p" class="auth-form">
+        <label>Name</label>
+        <input name="name" />
+        <label>Phone</label>
+        <input name="phone" />
+        <label>Bio</label>
+        <textarea name="bio" rows="3"></textarea>
+        <label>Theme</label>
+        <select name="themePreference">
+          <option value="DARK">Dark</option>
+          <option value="LIGHT">Light</option>
+        </select>
+        <button class="btn btn-primary" type="submit">Save profile</button>
+      </form>
+      <h2>Security</h2>
+      <form id="pw" class="auth-form">
+        <label>Current password</label>
+        <input type="password" name="currentPassword" required />
+        <label>New password</label>
+        <input type="password" name="newPassword" required />
+        <button class="btn btn-primary" type="submit">Change password</button>
+      </form>
+      <h2>Avatar</h2>
+      <input type="file" id="av" accept="image/*" />
+      <button class="btn btn-secondary" type="button" id="upAv">Upload as data URL</button>
+    </section>
+  </main>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    async function load() {
+      const pr = await CC.fetchJson('/api/profile', { method: 'GET' });
+      document.getElementById('info').innerHTML =
+        '<p><strong>' + pr.name + '</strong> · ' + pr.email + '</p><p>Role: ' + pr.role + '</p>';
+      const f = document.getElementById('p');
+      f.name.value = pr.name || '';
+      f.phone.value = pr.phone || '';
+      f.bio.value = pr.bio || '';
+      f.themePreference.value = pr.themePreference || 'DARK';
+    }
+    load();
+    document.getElementById('p').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await CC.fetchJson('/api/profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: fd.get('name'),
+          phone: fd.get('phone'),
+          bio: fd.get('bio'),
+          themePreference: fd.get('themePreference'),
+        }),
+      });
+      CC_UI.setTheme(fd.get('themePreference') === 'LIGHT' ? 'LIGHT' : 'DARK');
+      CC_UI.toast('Profile saved');
+    });
+    document.getElementById('pw').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await CC.fetchJson('/api/profile/password', {
+        method: 'PUT',
+        body: JSON.stringify({
+          currentPassword: fd.get('currentPassword'),
+          newPassword: fd.get('newPassword'),
+        }),
+      });
+      CC_UI.toast('Password updated');
+      e.target.reset();
+    });
+    document.getElementById('upAv').addEventListener('click', () => {
+      const file = document.getElementById('av').files[0];
+      if (!file) return alert('Pick an image');
+      const reader = new FileReader();
+      reader.onload = async () => {
+        await CC.fetchJson('/api/profile/avatar', {
+          method: 'PUT',
+          body: JSON.stringify({ avatarBase64: reader.result }),
+        });
+        CC_UI.toast('Avatar updated');
+      };
+      reader.readAsDataURL(file);
+    });
+  </script>
+</body>
+</html>

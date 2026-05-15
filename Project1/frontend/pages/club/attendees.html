@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attendees | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <main class="page-shell">
+    <h1>Attendees</h1>
+    <p><a class="btn btn-secondary" id="csv" href="#">Download CSV</a> <a class="btn btn-secondary" href="events-manage.html">Back</a></p>
+    <div id="tbl"></div>
+  </main>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    const id = new URLSearchParams(location.search).get('id');
+    if (!id) document.getElementById('tbl').textContent = 'Missing event id';
+    else {
+      (async () => {
+        const rows = await CC.fetchJson('/api/club/events/' + id + '/attendees', { method: 'GET' });
+        document.getElementById('tbl').innerHTML =
+          '<table class="event-detail-card" style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Name</th><th>Email</th><th>Status</th></tr></thead><tbody>' +
+          rows
+            .map(
+              (r) =>
+                '<tr><td>' +
+                r.attendeeName +
+                '</td><td>' +
+                r.attendeeEmail +
+                '</td><td>' +
+                r.ticketStatus +
+                '</td></tr>'
+            )
+            .join('') +
+          '</tbody></table>';
+      })();
+      document.getElementById('csv').addEventListener('click', async (e) => {
+        e.preventDefault();
+        const res = await fetch(CC.buildUrl('/api/club/events/' + id + '/attendees/export'), {
+          headers: CC.authHeaders(),
+        });
+        if (!res.ok) {
+          CC_UI.toast('Export failed', 'error');
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'attendees-' + id + '.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    }
+  </script>
+</body>
+</html>

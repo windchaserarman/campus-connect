@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR Scanner | CampusConnect</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js"></script>
+</head>
+<body>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/ui.js"></script>
+  <script src="../../js/auth.js"></script>
+  <div class="cc-app-shell">
+    <aside class="cc-sidebar">
+      <div class="brand">CLUB</div>
+      <nav class="cc-nav">
+        <a href="dashboard.html">Overview</a>
+        <a href="events-manage.html">My events</a>
+        <a class="active" href="scanner.html">QR scanner</a>
+        <a href="../profile.html">Profile</a>
+        <a href="#" id="logout">Logout</a>
+      </nav>
+    </aside>
+    <div class="cc-main">
+      <h1 style="margin-top:0">Entry scanner</h1>
+      <p class="payment-muted">Grant camera access. Align ticket QR; each valid ticket verifies once.</p>
+      <video id="video" width="100%" style="max-width:520px;border-radius:16px;border:1px solid rgba(148,163,184,.3)"></video>
+      <div id="out" class="event-detail-card" style="margin-top:16px;min-height:80px"></div>
+      <button type="button" class="btn btn-primary" id="start">Start camera</button>
+      <button type="button" class="btn btn-secondary" id="stop">Stop</button>
+    </div>
+  </div>
+  <script>
+    CC_UI.loadSavedTheme();
+    if (!CC_AUTH.requireLogin()) {}
+    document.getElementById('logout').addEventListener('click', (e) => {
+      e.preventDefault();
+      CC.logout();
+    });
+    const codeReader = new ZXing.BrowserMultiFormatReader();
+    let active = false;
+    const out = document.getElementById('out');
+    document.getElementById('start').addEventListener('click', async () => {
+      if (active) return;
+      active = true;
+      out.textContent = 'Starting camera…';
+      try {
+        await codeReader.decodeFromVideoDevice(undefined, 'video', async (result, err) => {
+          if (!result) return;
+          const text = result.getText();
+          try {
+            const res = await fetch(CC.buildUrl('/api/tickets/verify-scan'), {
+              method: 'POST',
+              headers: CC.authHeaders(),
+              body: JSON.stringify({ qrData: text }),
+            });
+            const scan = await res.json().catch(() => ({}));
+            out.innerHTML =
+              '<p><strong>' +
+              (scan.verified ? 'VERIFIED' : 'REJECTED') +
+              '</strong></p><p>' +
+              (scan.message || res.statusText) +
+              '</p><p class="payment-muted">' +
+              (scan.userName || '') +
+              ' · ' +
+              (scan.userEmail || '') +
+              '</p>';
+            CC_UI.toast(scan.message || 'Scan processed', scan.verified ? 'info' : 'error');
+          } catch (e) {
+            out.textContent = e.message;
+            CC_UI.toast(e.message, 'error');
+          }
+        });
+      } catch (e) {
+        active = false;
+        out.textContent = e.message || 'Camera error';
+      }
+    });
+    document.getElementById('stop').addEventListener('click', () => {
+      codeReader.reset();
+      active = false;
+      out.textContent = 'Scanner stopped.';
+    });
+  </script>
+</body>
+</html>

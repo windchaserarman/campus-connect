@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusConnect | Login</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+    <script src="../js/api.js"></script>
+    <script src="../js/ui.js"></script>
+    <script src="../js/auth.js"></script>
+    <main class="page-shell">
+        <section class="auth-panel">
+            <div class="panel-header">
+                <h1>Welcome back</h1>
+                <p>Sign in to access your role dashboard (student, club, or admin).</p>
+            </div>
+            <form class="auth-form" id="loginForm">
+                <label>Email</label>
+                <input type="email" name="email" placeholder="you@campusconnect.com" required>
+
+                <label>Password</label>
+                <input type="password" name="password" placeholder="Enter password" required>
+
+                <button type="submit" class="btn btn-primary">Login</button>
+                <p class="form-note"><a href="forgot-password.html">Forgot password?</a></p>
+                <p class="form-note">New to CampusConnect? <a href="register.html">Create an account</a></p>
+            </form>
+        </section>
+    </main>
+    <script>
+        const form = document.getElementById('loginForm');
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const data = {
+                email: form.email.value,
+                password: form.password.value,
+            };
+            try {
+                const result = await CC.fetchJson('/api/auth/login', {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                });
+                localStorage.setItem(CC.tokenKey, result.token);
+                localStorage.setItem(CC.roleKey, result.role);
+                CC_AUTH.afterLoginRedirect();
+            } catch (error) {
+                const name = error && error.name;
+                const message = (error && error.message) || '';
+                const blocked =
+                    name === 'TypeError' ||
+                    /Failed to fetch|NetworkError|Load failed|CORS/i.test(message);
+                alert(
+                    blocked
+                        ? 'Cannot reach the API. Run docker-compose or start Spring Boot; with UI on port 3000, /api is proxied.'
+                        : message || 'Login failed.'
+                );
+            }
+        });
+    </script>
+</body>
+</html>
